@@ -1,0 +1,28 @@
+{
+  "flow_has_accent_key": false,
+  "flow_stage_count": 14,
+  "flow_stage_titles": [
+    "Index reference seeds",
+    "Select read syncmers",
+    "Match and extend seeds",
+    "Limit seed occurrences",
+    "Group and rank seed hits",
+    "Try ungapped matches",
+    "Chain long-read anchors",
+    "Align short-read windows",
+    "Repeat with all seeds",
+    "Rescue mate placements",
+    "Choose paired placements",
+    "Score mate confidence",
+    "Report long-read placements",
+    "Write mapping records"
+  ],
+  "tool": "KestrelMap",
+  "category": "readmapping",
+  "ontology_task": "readmapping",
+  "feed_date": "2026-11-11",
+  "ontology_row_count": 46,
+  "tool_method_count": 18,
+  "ontology_outside_count": 0,
+  "ontology_alt": "KestrelMap ranks 8 of 21 in readmapping (Combined 84.6, SOTA baseline 83.5). It uses 18 ontology methods; 0 are outside the reference library."
+}

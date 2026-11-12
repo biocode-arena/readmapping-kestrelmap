@@ -1,0 +1,1179 @@
+{
+  "schema_version": "toolrepo-flow/1",
+  "tool": "KestrelMap",
+  "category": "readmapping",
+  "source": {
+    "files": [
+      "build.sh",
+      "kestrel.cpp",
+      "run.sh"
+    ]
+  },
+  "author": {
+    "model": "gpt-6-astra",
+    "date": "2026-11-12"
+  },
+  "inputs": [
+    {
+      "id": "reference",
+      "label": "Reference",
+      "format": "FASTA",
+      "read": true
+    },
+    {
+      "id": "manifest",
+      "label": "Read manifest",
+      "format": "TSV: tech, FASTQ paths",
+      "read": true
+    }
+  ],
+  "stages": [
+    {
+      "id": "index",
+      "title": "Index reference seeds",
+      "detail": "Read manifest and FASTA; index 15-mer positions with 14 bp right flanks in sorted hash buckets.",
+      "methods": [
+        "reference_index/seed_hash_table/kmer_position_table"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [
+        "manifest",
+        "reference"
+      ],
+      "evidence": [
+        {
+          "file": "run.sh",
+          "lines": [
+            7,
+            7
+          ],
+          "snippet": "exec \"$DIR/kestrel\" \"$1\" \"$2\" \"$3\" \"${4:-8}\""
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1663,
+            1663
+          ],
+          "snippet": "std::ifstream mf(manifest_path);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1697,
+            1697
+          ],
+          "snippet": "if (!load_reference(ref_path, ref)) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1703,
+            1703
+          ],
+          "snippet": "idx.build(ref, num_threads);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            123,
+            123
+          ],
+          "snippet": "constexpr int SYNC_K = 15;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            126,
+            126
+          ],
+          "snippet": "constexpr int FLANK_BASES = 14;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            303,
+            303
+          ],
+          "snippet": "uint64_t entry = (tag << 56) | (flank << 28) | uint64_t(k_start);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            360,
+            360
+          ],
+          "snippet": "std::sort(values.begin() + s, values.begin() + e);"
+        }
+      ]
+    },
+    {
+      "id": "seeds",
+      "title": "Select read syncmers",
+      "detail": "Closed syncmers (k=15, s=11), both strands; thin HiFi by 2–3 and other long reads by 1–2.",
+      "methods": [
+        "seeding/subsampled_seeds/syncmers"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            123,
+            123
+          ],
+          "snippet": "constexpr int SYNC_K = 15;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            124,
+            124
+          ],
+          "snippet": "constexpr int SYNC_S = 11;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            196,
+            196
+          ],
+          "snippet": "if (mn <= h1 && mn <= h2 && mn <= h3) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            197,
+            197
+          ],
+          "snippet": "if (subsample_step <= 1 || (sync_count++ % subsample_step) == 0) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            883,
+            883
+          ],
+          "snippet": "extract_query_syncmers(seq_fwd, q_len, idx.tag_bits, idx.tag_mask, seeds_fwd, 1);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            884,
+            884
+          ],
+          "snippet": "extract_query_syncmers(seq_rc,  q_len, idx.tag_bits, idx.tag_mask, seeds_rc,  1);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1420,
+            1420
+          ],
+          "snippet": "extract_query_syncmers(seq_fwd, q_len, idx.tag_bits, idx.tag_mask, seeds_buf, cur_step);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1423,
+            1423
+          ],
+          "snippet": "extract_query_syncmers(seq_rc, q_len, idx.tag_bits, idx.tag_mask, seeds_buf, cur_step);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1546,
+            1546
+          ],
+          "snippet": "int step = is_hifi ? (q_len > 4000 ? 3 : 2) : (q_len > 8000 ? 2 : 1);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1736,
+            1736
+          ],
+          "snippet": "if (tech == \"illumina\" && read_files.size() >= 2) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1856,
+            1856
+          ],
+          "snippet": "bool is_hifi = (tech == \"hifi\");"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            501,
+            501
+          ],
+          "snippet": "if (!read_line(seq)) return false;"
+        }
+      ]
+    },
+    {
+      "id": "extend",
+      "title": "Match and extend seeds",
+      "detail": "Match 15-mers; narrow frequent seeds with 3, 5, 8, 11 or 14 right bases; keep prior hits if empty.",
+      "methods": [
+        "seeding/variable_length_exact_seeds/adaptive_length_seeds"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            527,
+            527
+          ],
+          "snippet": "uint32_t b_start = idx.offsets[s.bucket];"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            566,
+            566
+          ],
+          "snippet": "if ((int)count15 > max_direct && s.rem_flank >= 3) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            567,
+            567
+          ],
+          "snippet": "for (int fb : {3, 5, 8, 11, 14}) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            575,
+            575
+          ],
+          "snippet": "if (nhi > nlo) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            579,
+            579
+          ],
+          "snippet": "if ((int)(hi - lo) <= max_direct) break;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            596,
+            596
+          ],
+          "snippet": "int extra = (__builtin_clzll(diff) - 8) >> 1;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            598,
+            598
+          ],
+          "snippet": "uint16_t mlen = (uint16_t)(SYNC_K + extra);"
+        }
+      ]
+    },
+    {
+      "id": "cap",
+      "title": "Limit seed occurrences",
+      "detail": "Above 2T copies, keep 4 hits only if fewer than 16 exist; T=64 paired, 24 HiFi, 36 other long reads.",
+      "methods": [
+        "candidate_selection/seed_frequency_control/high_occurrence_seed_filter"
+      ],
+      "condition": "If excess copies",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            586,
+            586
+          ],
+          "snippet": "if ((int)(hi - lo) > max_direct * 2) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            588,
+            588
+          ],
+          "snippet": "if (hits.size() < 16) limit_hi = lo + 4;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            898,
+            898
+          ],
+          "snippet": "if (cnt_f[k] > 0) lookup_syncmer_with_range(idx, seeds_fwd[k], lo_f[k], hi_f[k], tot, 0, 64, hits_buf);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1547,
+            1547
+          ],
+          "snippet": "int max_direct = is_hifi ? 24 : 36;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1552,
+            1552
+          ],
+          "snippet": "run_chaining(1, 64, 20);"
+        }
+      ]
+    },
+    {
+      "id": "regions",
+      "title": "Group and rank seed hits",
+      "detail": "Rank Illumina pair diagonals (18 bp gaps, 28 bp span); otherwise rank long-read windows by seed support.",
+      "methods": [
+        "candidate_selection/anchor_chaining/diagonal_clustering",
+        "candidate_selection/candidate_screening/prioritised_extension_order"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            913,
+            913
+          ],
+          "snippet": "if (a.diag != b.diag) return a.diag < b.diag;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            929,
+            929
+          ],
+          "snippet": "while (j < n && hits_buf[j].strand == st && hits_buf[j].diag - max_d <= 18 && hits_buf[j].diag - min_d <= 28) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            946,
+            946
+          ],
+          "snippet": "for (int b = qp; b < qp + ml && b < 192; ++b) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            960,
+            960
+          ],
+          "snippet": "if (a.cov != b.cov) return a.cov > b.cov;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            965,
+            965
+          ],
+          "snippet": "int max_eval = std::min((int)clusters.size(), 10);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            966,
+            966
+          ],
+          "snippet": "while (max_eval < (int)clusters.size() && max_eval < 64 && clusters[max_eval].cov >= max_cov - 6) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            971,
+            971
+          ],
+          "snippet": "if (k >= 4 && clusters[k].cov < max_cov - 18 && !out_aligns.empty() && out_aligns[0].score >= q_len * 2 - 12) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1441,
+            1441
+          ],
+          "snippet": "uint32_t max_span = (uint32_t)(q_len * 1.15) + 500;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1451,
+            1451
+          ],
+          "snippet": "w_score += hits_buf[right].match_len + (hits_buf[right].mult == 1 ? 8 : 0);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1457,
+            1457
+          ],
+          "snippet": "uint32_t jump_pos = hits_buf[left].ref_pos + std::max(250U, max_span / 4);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1463,
+            1463
+          ],
+          "snippet": "return a.rough_score > b.rough_score;"
+        }
+      ]
+    },
+    {
+      "id": "ungapped",
+      "title": "Try ungapped matches",
+      "detail": "One diagonal: <=2 mismatches, or <=8 with <=2 per 12 bp end.",
+      "methods": [
+        "base_level_alignment/dp_strategy/ungapped_extension"
+      ],
+      "condition": "If paired",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            672,
+            672
+          ],
+          "snippet": "if (anchor_diag >= (int32_t)c_start && anchor_diag + q_len <= (int32_t)c_end && min_diag == max_diag) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            678,
+            678
+          ],
+          "snippet": "if (i < 12) mm_first12++;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            679,
+            679
+          ],
+          "snippet": "if (i >= q_len - 12) mm_last12++;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            683,
+            683
+          ],
+          "snippet": "if (mm <= 2 || (mm <= 8 && mm_first12 <= 2 && mm_last12 <= 2)) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            684,
+            684
+          ],
+          "snippet": "res.score = q_len * 2 - mm * 6;"
+        }
+      ]
+    },
+    {
+      "id": "chain",
+      "title": "Chain long-read anchors",
+      "detail": "Chain <=14 windows; test <=64 prior anchors; linear + log gap costs.",
+      "methods": [
+        "candidate_selection/anchor_chaining/colinear_chaining_dp"
+      ],
+      "condition": "If long",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1482,
+            1482
+          ],
+          "snippet": "int lookback = std::max(0, i - 64);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1485,
+            1485
+          ],
+          "snippet": "if (hi.q_pos <= hj.q_pos || hi.ref_pos <= hj.ref_pos) continue;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1491,
+            1491
+          ],
+          "snippet": "int32_t max_gap = (int32_t)(dist * (is_hifi ? 0.04 : 0.14)) + 40;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1495,
+            1495
+          ],
+          "snippet": "int32_t pen = gap / 2 + (gap > 0 ? (31 - __builtin_clz((uint32_t)gap + 1)) : 0);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1496,
+            1496
+          ],
+          "snippet": "int32_t cand = dp[j] + step_gain - pen;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1548,
+            1548
+          ],
+          "snippet": "run_chaining(step, max_direct, 14);"
+        }
+      ]
+    },
+    {
+      "id": "gapped",
+      "title": "Align short-read windows",
+      "detail": "Banded semiglobal DP: match +2, mismatch -4; gap cost 6+2n for n bases.",
+      "methods": [
+        "base_level_alignment/gap_cost_model/affine_gap",
+        "base_level_alignment/substitution_scoring/fixed_mismatch_penalty",
+        "base_level_alignment/dp_strategy/window_alignment"
+      ],
+      "condition": "If needed",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            696,
+            696
+          ],
+          "snippet": "int bw = (span >> 1) + 10;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            698,
+            698
+          ],
+          "snippet": "if (bw > 28) bw = 28;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            703,
+            703
+          ],
+          "snippet": "if (r_len < q_len / 2 || q_len > 255) return res;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            714,
+            714
+          ],
+          "snippet": "H_prev[b] = (j >= 0 && j <= r_len) ? 0 : -INF;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            737,
+            737
+          ],
+          "snippet": "int open_e = H_prev[b + 1] - 8;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            738,
+            738
+          ],
+          "snippet": "int ext_e  = E_prev[b + 1] - 2;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            764,
+            764
+          ],
+          "snippet": "int sub = (qb == rb && qb < 4) ? 2 : -4;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            784,
+            784
+          ],
+          "snippet": "if (j >= 0 && j <= r_len && H_prev[b] > best_score) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            833,
+            833
+          ],
+          "snippet": "if (op.op == 'I') op.op = 'S';"
+        }
+      ]
+    },
+    {
+      "id": "dense",
+      "title": "Repeat with all seeds",
+      "detail": "No chain or runner-up >=85 % of best: use all seeds, T=64, and 20 windows.",
+      "methods": [
+        "candidate_selection/seed_frequency_control/repeat_seed_rescue"
+      ],
+      "condition": "If thinned",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1418,
+            1418
+          ],
+          "snippet": "chains.clear();"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1551,
+            1551
+          ],
+          "snippet": "if (step > 1 && (chains.empty() || (chains.size() >= 2 && chains[1].score >= (chains[0].score * 85) / 100))) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1552,
+            1552
+          ],
+          "snippet": "run_chaining(1, 64, 20);"
+        }
+      ]
+    },
+    {
+      "id": "rescue",
+      "title": "Rescue mate placements",
+      "detail": "No suitable partner: reseed 900 bp with 9-mers; align <=4 clusters with >=max(2, floor(best hits/2)) hits.",
+      "methods": [
+        "seeding/fixed_length_exact_seeds/fixed_length_kmers",
+        "candidate_selection/candidate_screening/relative_score_cutoff",
+        "paired_end_handling/mate_recovery/windowed_mate_rescue"
+      ],
+      "condition": "If weak",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1175,
+            1175
+          ],
+          "snippet": "if (!has_any_partner || (i == 0 && aln1[0].min_mult == 1 && !has_unique_partner)) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1184,
+            1184
+          ],
+          "snippet": "w_end   = std::min(ce, aln1[i].ref_start + 900);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1190,
+            1190
+          ],
+          "snippet": "rescue_mate_in_window(ref, q2_ptr, len2, target_st, aln1[i].min_mult, w_start, w_end, aln2);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1014,
+            1014
+          ],
+          "snippet": "constexpr int K9 = 9;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1048,
+            1048
+          ],
+          "snippet": "if (r_kmer[r_off] == cur) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1094,
+            1094
+          ],
+          "snippet": "int eval_wc = std::min(n_wc, 4);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1096,
+            1096
+          ],
+          "snippet": "if (wclusters[k].cnt < std::max(2, best_cnt / 2)) break;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1097,
+            1097
+          ],
+          "snippet": "AlignmentResult aln = align_short_candidate("
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1205,
+            1205
+          ],
+          "snippet": "if (!has_any_partner || (j == 0 && aln2[0].min_mult == 1 && !has_unique_partner)) {"
+        }
+      ]
+    },
+    {
+      "id": "pair",
+      "title": "Choose paired placements",
+      "detail": "Maximize mate score sums plus a 24–42 fragment bonus for concordant pairs, or a penalty of 48 otherwise.",
+      "methods": [
+        "paired_end_handling/pair_scoring/additive_pair_score"
+      ],
+      "condition": "If paired",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1140,
+            1140
+          ],
+          "snippet": "if (c1.strand == c2.strand) return false;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1143,
+            1143
+          ],
+          "snippet": "if (cid1 < 0 || cid1 != cid2) return false;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1146,
+            1146
+          ],
+          "snippet": "if (plus_aln.ref_start > minus_aln.ref_start + 20) return false;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1148,
+            1148
+          ],
+          "snippet": "if (frag < 50 || frag > 1100) return false;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1155,
+            1155
+          ],
+          "snippet": "int dev = std::abs(ins - 350);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1156,
+            1156
+          ],
+          "snippet": "if (dev <= 250) return 42 - dev / 70;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1157,
+            1158
+          ],
+          "snippet": "if (dev <= 450) return 35 - (dev - 250) / 40;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1239,
+            1239
+          ],
+          "snippet": "int pscore = aln1[i].score + aln2[j].score + (conc ? insert_bonus(ins) : -48);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1240,
+            1240
+          ],
+          "snippet": "if (pscore > best_pair_score) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1364,
+            1364
+          ],
+          "snippet": "out.a1 = aln1[0];"
+        }
+      ]
+    },
+    {
+      "id": "pair_mapq",
+      "title": "Score mate confidence",
+      "detail": "Set MAPQ from single and mate-specific pair score gaps; adjust for ties, seed copies and mate support (1–60).",
+      "methods": [
+        "mapping_quality/score_margin/best_vs_second_best_score"
+      ],
+      "condition": "If paired",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1267,
+            1267
+          ],
+          "snippet": "if (pscore > second_pair_m1) second_pair_m1 = pscore;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1271,
+            1271
+          ],
+          "snippet": "if (pscore > second_pair_m2) second_pair_m2 = pscore;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1280,
+            1280
+          ],
+          "snippet": "int eff_diff = paired_ok ? std::max(single_diff, pair_diff) : single_diff;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1285,
+            1285
+          ],
+          "snippet": "int copies = std::max(paired_ok ? tied_pairs : tied_count, pair_min_mult);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1302,
+            1302
+          ],
+          "snippet": "double frac = (double)best.score / (double)(2 * q_len);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1315,
+            1315
+          ],
+          "snippet": "mq += (eff_diff >= 12) ? 6 : 4;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1329,
+            1329
+          ],
+          "snippet": "return std::clamp(mq, 1, 60);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1358,
+            1358
+          ],
+          "snippet": "int pair_diff1 = best_pair_score - second_pair_m1;"
+        }
+      ]
+    },
+    {
+      "id": "long_mapq",
+      "title": "Report long-read placements",
+      "detail": "Extend chain ends into span CIGAR; MAPQ uses chain margin, coverage and ties; cap at 20 below 4 anchors.",
+      "methods": [
+        "mapping_quality/chain_margin/chain_score_ratio_with_anchor_count"
+      ],
+      "condition": "If long reads",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1557,
+            1557
+          ],
+          "snippet": "const auto& best = chains[0];"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1563,
+            1563
+          ],
+          "snippet": "uint32_t left_ext  = std::min(best.q_first, best.r_first > c_start ? (best.r_first - c_start) : 0U);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1564,
+            1564
+          ],
+          "snippet": "uint32_t right_ext = std::min((uint32_t)q_len - best.q_last, c_end > best.r_last ? (c_end - best.r_last) : 0U);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1578,
+            1578
+          ],
+          "snippet": "push_cigar(ops, 'M', (int)m_len);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1579,
+            1579
+          ],
+          "snippet": "if (dq > dr) push_cigar(ops, 'I', (int)(dq - dr));"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1580,
+            1580
+          ],
+          "snippet": "else if (dr > dq) push_cigar(ops, 'D', (int)(dr - dq));"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1581,
+            1581
+          ],
+          "snippet": "if ((int)q_align_end < q_len) push_cigar(ops, 'S', q_len - (int)q_align_end);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1590,
+            1590
+          ],
+          "snippet": "if (tied_chains >= 3) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1592,
+            1592
+          ],
+          "snippet": "} else if (tied_chains == 2 || sec_score == best.score) {"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1595,
+            1595
+          ],
+          "snippet": "double ratio = (best.score > 0) ? (double)(best.score - sec_score) / (double)best.score : 0.0;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1596,
+            1596
+          ],
+          "snippet": "double cov_frac = (double)(best.q_last - best.q_first) / (double)q_len;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1597,
+            1597
+          ],
+          "snippet": "mq = 15 + (int)(45.0 * std::min(1.0, ratio * 2.0) * std::min(1.0, cov_frac + 0.2));"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1599,
+            1599
+          ],
+          "snippet": "if (best.n_anchors < 4) mq = std::min(mq, 20);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1600,
+            1600
+          ],
+          "snippet": "mq = std::clamp(mq, 15, 60);"
+        }
+      ]
+    },
+    {
+      "id": "sam",
+      "title": "Write mapping records",
+      "detail": "Write SAM positions, CIGAR, MAPQ and mate flags; keep unmapped records; omit sequence and quality.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1645,
+            1645
+          ],
+          "snippet": "int n = snprintf(line, sizeof(line), \"%s\\t%d\\t%s\\t%u\\t%d\\t%s\\t%s\\t%u\\t%d\\t*\\t*\\n\","
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1819,
+            1819
+          ],
+          "snippet": "if (!res.mapped1) flag1 |= 0x4;"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1841,
+            1841
+          ],
+          "snippet": "res.mapped1 ? res.mapq1 : 0, cigar1, rnext1, pos2, tlen1);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1843,
+            1843
+          ],
+          "snippet": "res.mapped2 ? res.mapq2 : 0, cigar2, rnext2, pos1, tlen2);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1896,
+            1896
+          ],
+          "snippet": "pos, res.mapq, res.cigar, \"*\", 0, 0);"
+        },
+        {
+          "file": "kestrel.cpp",
+          "lines": [
+            1901,
+            1901
+          ],
+          "snippet": "format_sam_record(sam_buf, batch[i].name, 0x4, \"*\", 0, 0, \"*\", \"*\", 0, 0);"
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "index"
+    ],
+    [
+      "seeds"
+    ],
+    [
+      "extend"
+    ],
+    [
+      "cap"
+    ],
+    [
+      "regions"
+    ],
+    [
+      "ungapped",
+      "chain"
+    ],
+    [
+      "gapped",
+      "dense"
+    ],
+    [
+      "rescue"
+    ],
+    [
+      "pair"
+    ],
+    [
+      "pair_mapq"
+    ],
+    [
+      "long_mapq"
+    ],
+    [
+      "sam"
+    ]
+  ],
+  "loops": [
+    {
+      "first_row": 1,
+      "last_row": 11,
+      "label": "For each read or read pair"
+    }
+  ],
+  "bypass": [],
+  "outputs": [
+    {
+      "id": "alignments",
+      "label": "Read mappings",
+      "format": "SAM"
+    }
+  ]
+}
