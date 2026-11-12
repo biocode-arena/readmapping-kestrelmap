@@ -23,7 +23,7 @@
     {
       "id": "manifest",
       "label": "Read manifest",
-      "format": "TSV: tech, FASTQ paths",
+      "format": "TSV: technology, FASTQ paths",
       "read": true
     }
   ],
@@ -220,7 +220,7 @@
     {
       "id": "extend",
       "title": "Match and extend seeds",
-      "detail": "Match 15-mers; narrow frequent seeds with 3, 5, 8, 11 or 14 right bases; keep prior hits if empty.",
+      "detail": "Match 15-mers; narrow frequent seeds with 3, 5, 8, 11 or 14 right bases; keep prior hits if no matches remain.",
       "methods": [
         "seeding/variable_length_exact_seeds/adaptive_length_seeds"
       ],
@@ -939,7 +939,7 @@
     {
       "id": "long_mapq",
       "title": "Report long-read placements",
-      "detail": "Extend chain ends into span CIGAR; MAPQ uses chain margin, coverage and ties; cap at 20 below 4 anchors.",
+      "detail": "Extend chain ends; use spans for CIGAR; MAPQ uses chain margin, coverage and ties; cap at 20 below 4 anchors.",
       "methods": [
         "mapping_quality/chain_margin/chain_score_ratio_with_anchor_count"
       ],
